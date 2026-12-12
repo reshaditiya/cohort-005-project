@@ -2,6 +2,8 @@ import { Outlet } from "react-router";
 import type { Route } from "./+types/layout.app";
 import { Sidebar } from "~/components/sidebar";
 import { DevUI } from "~/components/dev-ui";
+// PROTOTYPE — remove with app/prototype/notification-inbox.tsx
+import { PrototypeSwitcher } from "~/prototype/notification-inbox";
 import { Toaster } from "sonner";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
@@ -245,6 +247,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         countries={countries}
       />
       <Toaster position="bottom-right" richColors closeButton />
+      {/* PROTOTYPE — remove with app/prototype/notification-inbox.tsx */}
+      {import.meta.env.DEV && <PrototypeSwitcher />}
     </div>
   );
 }
