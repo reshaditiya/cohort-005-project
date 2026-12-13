@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Route } from "./+types/admin.courses";
 import { getCurrentUserId } from "~/lib/session";
 import { parseFormData } from "~/lib/validation";
+import { notify } from "~/lib/notifications.server";
 import {
   UserRole,
   CourseStatus,
@@ -139,7 +140,17 @@ export async function action({ request }: Route.ActionArgs) {
   const { intent } = parsed.data;
 
   if (intent === "update-status") {
-    updateCourseStatus(parsed.data.courseId, parsed.data.status);
+    const updated = updateCourseStatus(parsed.data.courseId, parsed.data.status);
+    if (updated) {
+      // Spec §6: I7/I8. Same event as instructor.$courseId's updateCourseStatus;
+      // suppression (rules 10/11) lives in notify().
+      notify(db, {
+        type: "course-status-changed",
+        actorId: currentUserId,
+        courseId: parsed.data.courseId,
+        status: parsed.data.status,
+      });
+    }
     return { success: true };
   }
 

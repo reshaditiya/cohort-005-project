@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import { cn } from "~/lib/utils";
 import { UserRole } from "~/db/schema";
 import { UserAvatar } from "~/components/user-avatar";
+import { NotificationBell } from "~/components/notification-bell";
+import type { NotificationRow } from "~/lib/notifications";
 import {
   BookOpen,
   ChartColumn,
@@ -11,6 +13,7 @@ import {
   MessageSquare,
   Shield,
   Tag,
+  Receipt,
   Users,
   UsersRound,
   Moon,
@@ -40,6 +43,9 @@ interface SidebarProps {
   currentUser: CurrentUser | null;
   recentCourses?: RecentCourse[];
   isTeamAdmin?: boolean;
+  /** Layout-loader inbox slice, rendered by the header bell (spec §9). */
+  unreadCount: number;
+  latestNotifications: NotificationRow[];
 }
 
 interface NavItem {
@@ -98,6 +104,12 @@ const navItems: NavItem[] = [
     icon: <Tag className="size-4" />,
     roles: [UserRole.Admin],
   },
+  {
+    label: "Refund Requests",
+    to: "/admin/refunds",
+    icon: <Receipt className="size-4" />,
+    roles: [UserRole.Admin],
+  },
 ];
 
 function isVisible(item: NavItem, role: UserRole | null): boolean {
@@ -110,6 +122,8 @@ export function Sidebar({
   currentUser,
   recentCourses = [],
   isTeamAdmin = false,
+  unreadCount,
+  latestNotifications,
 }: SidebarProps) {
   const currentUserRole = currentUser?.role ?? null;
   const [isDark, setIsDark] = useState(false);
@@ -133,6 +147,12 @@ export function Sidebar({
         <NavLink to="/" className="text-lg font-bold tracking-tight">
           Cadence
         </NavLink>
+        {currentUser && (
+          <NotificationBell
+            unreadCount={unreadCount}
+            latestNotifications={latestNotifications}
+          />
+        )}
       </div>
 
       <nav className="flex-1 space-y-1 p-3">

@@ -13,6 +13,7 @@ import { UserAvatar } from "~/components/user-avatar";
 import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
 import { cn, daysSince, formatRelativeTime } from "~/lib/utils";
 import { MIN_COMMENT_LENGTH, MAX_COMMENT_LENGTH } from "~/lib/comments";
+import { notify } from "~/lib/notifications.server";
 import { parseFormData } from "~/lib/validation";
 import { db } from "~/db";
 import {
@@ -149,11 +150,22 @@ function createComment(
     }
   }
 
-  return db
+  const comment = db
     .insert(comments)
     .values({ userId, lessonId, parentId, body: trimmed })
     .returning()
     .get();
+
+  // Spec §6: staff reply → S3 or I2 by parent-author role (same event as the
+  // lesson page's createComment).
+  notify(db, {
+    type: "comment-created",
+    actorId: userId,
+    courseId: course.courseId,
+    commentId: comment.id,
+  });
+
+  return comment;
 }
 
 // A question sitting this long without an answer gets called out visually.

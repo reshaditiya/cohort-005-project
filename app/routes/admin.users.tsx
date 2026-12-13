@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Route } from "./+types/admin.users";
 import { getCurrentUserId } from "~/lib/session";
 import { parseFormData } from "~/lib/validation";
+import { notify } from "~/lib/notifications.server";
 import { UserRole, users } from "~/db/schema";
 import { db } from "~/db";
 import { eq } from "drizzle-orm";
@@ -125,7 +126,17 @@ export async function action({ request }: Route.ActionArgs) {
 
   if (intent === "update-role") {
     const { userId, role } = parsed.data;
-    updateUserRole(userId, role);
+    const updated = updateUserRole(userId, role);
+    if (updated) {
+      // Spec §6: S6 to the affected user. Name/email edits stay silent — no
+      // notify() call in the update-user branch.
+      notify(db, {
+        type: "user-role-changed",
+        actorId: currentUserId,
+        userId,
+        role,
+      });
+    }
     return { success: true };
   }
 
