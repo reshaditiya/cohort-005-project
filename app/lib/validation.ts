@@ -59,7 +59,14 @@ export async function parseJsonBody<T extends z.ZodType>(
   request: Request,
   schema: T
 ): Promise<ParseResult<z.infer<T>>> {
-  const raw = await request.json();
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    // A missing, malformed, or non-JSON body is an invalid request body, just
+    // like a schema miss — callers turn this into a 400, never a 500.
+    return { success: false, errors: { body: "Expected a JSON body." } };
+  }
   const result = schema.safeParse(raw);
 
   if (result.success) {

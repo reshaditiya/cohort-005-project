@@ -30,7 +30,6 @@ const readIntentSchema = z.discriminatedUnion("intent", [
   }),
   z.object({
     intent: z.literal("mark-all-read"),
-    notificationId: z.number().int().optional(),
   }),
 ]);
 
@@ -45,10 +44,10 @@ export async function action({ request }: Route.ActionArgs) {
     throw data("Invalid parameters", { status: 400 });
   }
 
-  const { intent, notificationId } = parsed.data;
+  const parsedBody = parsed.data;
   const now = new Date().toISOString();
 
-  if (intent === "mark-all-read") {
+  if (parsedBody.intent === "mark-all-read") {
     // The user's own null rows only; already-read timestamps survive.
     db.update(notifications)
       .set({ readAt: now })
@@ -63,6 +62,7 @@ export async function action({ request }: Route.ActionArgs) {
   // is present (also narrows notificationId for the writes).
   // Ownership check — another user's row answers 404 just like a nonexistent
   // one, so the API never leaks which notifications exist.
+  const { notificationId } = parsedBody;
   const owned = db
     .select({ id: notifications.id })
     .from(notifications)
@@ -79,7 +79,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   // mark-read stamps only rows currently null (re-reading keeps the first
   // read time); mark-unread clears unconditionally.
-  if (intent === "mark-read") {
+  if (parsedBody.intent === "mark-read") {
     db.update(notifications)
       .set({ readAt: now })
       .where(

@@ -153,6 +153,21 @@ describe("POST /api/notifications/read", () => {
     }
   });
 
+  it("rejects a non-JSON body with 400, not a 500", async () => {
+    const request = new Request("http://localhost/api/notifications/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "intent=mark-all-read",
+    });
+
+    await expect(
+      action({ request } as Route.ActionArgs)
+    ).rejects.toMatchObject({
+      data: "Invalid parameters",
+      init: { status: 400 },
+    });
+  });
+
   it("answers 404 when the notificationId does not exist", async () => {
     insertNotification(base.user.id); // authenticated user, unrelated id
 

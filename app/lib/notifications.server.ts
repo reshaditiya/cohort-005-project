@@ -70,15 +70,17 @@ export type NotificationEvent =
   /** `declineRefundRequest()` → S5 or T3 by purchase kind (rule 12). */
   | { type: "refund-declined"; actorId: number; refundRequestId: number }
   /**
-   * `rateCourse()` — the upsert. `firstRating` is the insert-vs-update branch
-   * only the call site can know; notify re-enforces rule 7 (re-rates silent).
+   * `rateCourse()` — the upsert. Only the call site knows whether this was the
+   * insert or the update branch, so it passes that fact as `firstRating`;
+   * notify() then enforces rule 7 (re-rates silent) from that fact, with no
+   * DB re-read.
    */
   | {
       type: "course-rated";
       actorId: number;
       courseId: number;
       rating: number;
-      /** Rule 7 (spec §4): the update path never calls notify, so this flag from the insert-path call site is how re-rates stay silent without a DB re-read; notify re-checks it as defense-in-depth. */
+      /** Rule 7 (spec §4): true only on the `rateCourse()` insert path; the update path never calls notify. */
       firstRating: boolean;
     }
   /**
@@ -207,15 +209,17 @@ export function notify(db: Queryable, event: NotificationEvent): void {
 
     case "seat-redeemed": {
       const course = getCourse(db, event.courseId);
-      const actor = getUser(db, event.actorId);
-      const licence = getPurchase(db, event.licencePurchaseId);
-      if (!course || !actor || !licence) return;
-      // S2 — transactional confirmation for the claimant.
+      if (!course) return;
+      // S2 — transactional confirmation for the claimant (rule 2: the system
+      // is the actor). It needs only the course, so it must not depend on the
+      // actor/licence reads below.
       insert(db, event.actorId, {
         eventType: "S2",
         courseTitle: course.title,
         courseSlug: course.slug,
       });
+      const actor = getUser(db, event.actorId);
+      if (!actor) return;
       // I4 — owning Instructor, no actor exclusion (rule 14).
       insert(db, course.instructorId, {
         eventType: "I4",
@@ -223,6 +227,8 @@ export function notify(db: Queryable, event: NotificationEvent): void {
         courseTitle: course.title,
         courseId: course.id,
       });
+      const licence = getPurchase(db, event.licencePurchaseId);
+      if (!licence) return;
       // T1 — the Team Admin is always the buyer (rule 8), no actor exclusion.
       insert(db, licence.userId, {
         eventType: "T1",
@@ -339,12 +345,18 @@ export function notify(db: Queryable, event: NotificationEvent): void {
     case "refund-declined": {
       const { refund, purchase, course } = loadDecision(db, event.refundRequestId);
       if (!refund || !purchase || !course) return;
+      // declineRefundRequest() rejects a blank note before writing, so S5/T3's
+      // mandatory `decisionNote: string` is an invariant here. Throwing — not
+      // coercing to "" — keeps the transaction honest: a broken invariant
+      // rolls the decision back instead of snapshotting a lie.
+      if (!refund.decisionNote) {
+        throw new Error(
+          `Refund Request ${refund.id} is declined without a decision note.`
+        );
+      }
       const payload = {
         courseTitle: course.title,
-        // declineRefundRequest() rejects a blank note upstream (400 before any
-        // write), so a declined refund's note is always set — this coercion
-        // only satisfies S5/T3's `decisionNote: string`; it must never fire.
-        decisionNote: refund.decisionNote ?? "",
+        decisionNote: refund.decisionNote,
       };
       if (isTeamLicence(db, purchase.id)) {
         insert(db, purchase.userId, { eventType: "T3", ...payload });

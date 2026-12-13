@@ -195,6 +195,22 @@ describe("notify", () => {
       const rows = rowsFor(base.instructor.id);
       expect(rows.map((r) => r.eventType).sort()).toEqual(["I4", "S2", "T1"]);
     });
+
+    it("S2/I4 do not depend on the licence read — a missing licence only skips T1", () => {
+      const claimant = addLearner("Orphan Claim");
+
+      notify(db, {
+        type: "seat-redeemed",
+        actorId: claimant.id,
+        courseId: base.course.id,
+        licencePurchaseId: 999_999,
+      });
+
+      // Rule 1: the claimant and Instructor rows still fire; only the
+      // licence-buyer row needs the licence.
+      expect(allRows().map((r) => r.eventType).sort()).toEqual(["I4", "S2"]);
+      expect(rowsFor(claimant.id).map((r) => r.eventType)).toEqual(["S2"]);
+    });
   });
 
   describe("refund-request-raised (I6 + A1)", () => {
@@ -523,6 +539,39 @@ describe("notify", () => {
           },
         },
       ]);
+    });
+
+    it("fails loudly when a declined refund carries no decision note", () => {
+      const purchase = db
+        .insert(schema.purchases)
+        .values({
+          userId: base.user.id,
+          courseId: base.course.id,
+          amountPaid: 7900,
+        })
+        .returning()
+        .get();
+      const refund = db
+        .insert(schema.refunds)
+        .values({
+          purchaseId: purchase.id,
+          reason: "Meh",
+          status: schema.RefundStatus.Declined,
+          decisionNote: null,
+          resolvedByUserId: platformAdmin.id,
+        })
+        .returning()
+        .get();
+
+      // S5/T3's payload requires the note; never snapshot "" in its place.
+      expect(() =>
+        notify(db, {
+          type: "refund-declined",
+          actorId: platformAdmin.id,
+          refundRequestId: refund.id,
+        })
+      ).toThrow(/without a decision note/);
+      expect(allRows()).toEqual([]);
     });
   });
 

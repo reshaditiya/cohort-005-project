@@ -60,24 +60,47 @@ export async function loader({ request }: Route.LoaderArgs) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const encoder = new TextEncoder();
+      const close = () => {
+        try {
+          controller.close();
+        } catch {
+          // Already closed or errored — nothing left to settle.
+        }
+      };
+      const teardown = () => {
+        cleanup();
+        close();
+      };
       const send = (frame: string) => {
         try {
           controller.enqueue(encoder.encode(frame));
         } catch {
-          cleanup(); // consumer is gone; a failed write means teardown time
+          teardown(); // consumer is gone; a failed write ends the stream
         }
       };
 
       send("retry: 3000\n\n");
 
+      // A transient DB failure must not escape an interval callback (an
+      // uncaught throw there takes the whole process down) — retry next tick.
+      const readState = (): InboxState | undefined => {
+        try {
+          return readInboxState(userId);
+        } catch {
+          return undefined;
+        }
+      };
+
       // Initial state is read, never announced — no initial ping; the client
-      // refetches on `open`.
-      let cursor = readInboxState(userId);
+      // refetches on `open`. A failed read is retried by the first poll.
+      let cursor = readState();
 
       pollTimer = setInterval(() => {
-        const next = detectInboxChange(cursor, readInboxState(userId));
-        if (next) {
-          cursor = next;
+        const next = readState();
+        if (!next) return; // transient failure — the next tick retries
+        const changed = cursor ? detectInboxChange(cursor, next) : null;
+        cursor = next;
+        if (changed) {
           send("event: ping\ndata: changed\n\n");
         }
       }, POLL_INTERVAL_MS);
@@ -86,10 +109,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
       // Bounded lifetime: stock react-router-serve waits on open streams,
       // so end it ourselves — the client reconnects and refetches.
-      lifetimeTimer = setTimeout(() => {
-        cleanup();
-        controller.close();
-      }, MAX_LIFETIME_MS);
+      lifetimeTimer = setTimeout(teardown, MAX_LIFETIME_MS);
     },
     cancel() {
       cleanup();
