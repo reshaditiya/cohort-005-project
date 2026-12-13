@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Notifications-page pure logic (spec §9), colocated with the client-safe
  * shared module's consumers like `notification-bell.ts`: the `?selected=`
@@ -12,15 +14,21 @@ export interface SelectableRow {
   readAt: string | null;
 }
 
+/** A plain positive integer, coerced from a digits-only string (zod precedent: `parseParams`). */
+const selectedIdSchema = z
+  .string()
+  .regex(/^\d+$/)
+  .transform((raw) => Number(raw))
+  .pipe(z.number().int().positive());
+
 /**
  * Parse the `?selected={id}` search param. Only a plain positive integer is a
  * selection; anything else (missing, junk, `0`, negatives, decimals) means
  * "no selection", so a hand-edited URL can never smuggle in a non-id query.
  */
 export function parseSelectedId(raw: string | null): number | null {
-  if (raw === null || !/^\d+$/.test(raw)) return null;
-  const id = Number(raw);
-  return id > 0 ? id : null;
+  const result = selectedIdSchema.safeParse(raw);
+  return result.success ? result.data : null;
 }
 
 /**
