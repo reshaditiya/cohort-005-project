@@ -2,8 +2,13 @@ import { Outlet } from "react-router";
 import type { Route } from "./+types/layout.app";
 import { Sidebar } from "~/components/sidebar";
 import { DevUI } from "~/components/dev-ui";
+import { NotificationStream } from "~/components/notification-stream";
 import { Toaster } from "sonner";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
+import {
+  getLatestNotifications,
+  getUnreadCount,
+} from "~/lib/notifications.server";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { eq, and, or, sql, desc } from "drizzle-orm";
 import { db } from "~/db";
@@ -213,6 +218,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     countryTierInfo,
     countries: COUNTRIES,
     isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+    // Inbox slice for the bell badge + dropdown (spec §7): raw rows, the
+    // shared module renders them; 0 / [] when signed out.
+    unreadCount: currentUser ? getUnreadCount(db, currentUser.id) : 0,
+    latestNotifications: currentUser
+      ? getLatestNotifications(db, currentUser.id)
+      : [],
   };
 }
 
@@ -225,6 +236,8 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     countryTierInfo,
     countries,
     isTeamAdmin: userIsTeamAdmin,
+    unreadCount,
+    latestNotifications,
   } = loaderData;
 
   return (
@@ -233,10 +246,13 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        unreadCount={unreadCount}
+        latestNotifications={latestNotifications}
       />
       <main className="flex-1 overflow-y-auto">
         <Outlet />
       </main>
+      <NotificationStream userId={currentUser?.id ?? null} />
       <DevUI
         users={users}
         currentUser={currentUser}
