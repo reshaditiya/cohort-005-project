@@ -25,6 +25,7 @@ import { db } from "~/db";
 import { getCurrentUserId } from "~/lib/session";
 import { getAllNotifications } from "~/lib/notifications.server";
 import {
+  getDecisionNote,
   renderNotification,
   type NotificationIconKey,
   type NotificationRow,
@@ -252,10 +253,7 @@ function Detail({
   ) => void;
 }) {
   const rendered = renderNotification(row);
-  const decisionNote =
-    "decisionNote" in row.payload && row.payload.decisionNote
-      ? row.payload.decisionNote
-      : null;
+  const decisionNote = getDecisionNote(row);
 
   return (
     <article className="mx-auto max-w-xl px-8 py-10">
