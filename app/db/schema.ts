@@ -7,6 +7,10 @@ import {
   uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
+import type {
+  NotificationEventType,
+  NotificationPayload,
+} from "~/lib/notifications";
 
 export enum UserRole {
   Student = "student",
@@ -374,3 +378,29 @@ export const videoWatchEvents = sqliteTable("video_watch_events", {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
+
+// One row per event per recipient (spec §5). Payload fields are snapshots taken
+// at write time, so a Notification survives later renames/deletes. The payload
+// JSON carries `eventType` as its discriminator — writes must keep it equal to
+// the event_type column.
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    eventType: text("event_type").notNull().$type<NotificationEventType>(),
+    payload: text("payload", { mode: "json" })
+      .notNull()
+      .$type<NotificationPayload>(),
+    readAt: text("read_at"),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    index("notifications_user_id_idx").on(table.userId, table.id),
+    index("notifications_user_read_idx").on(table.userId, table.readAt),
+  ]
+);
