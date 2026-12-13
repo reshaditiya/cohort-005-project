@@ -18,6 +18,7 @@ import {
 } from "~/db/schema";
 import { eq, and, or, sql } from "drizzle-orm";
 import { getRefundOffer, type RefundOffer } from "~/lib/refunds.server";
+import { notify } from "~/lib/notifications.server";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -355,11 +356,23 @@ function rateCourse(userId: number, courseId: number, rating: number) {
       .get();
   }
 
-  return db
+  const inserted = db
     .insert(courseRatings)
     .values({ userId, courseId, rating })
     .returning()
     .get();
+
+  // Spec §6: I5 on the insert path only — re-rates (the update branch above)
+  // are silent (rule 7), which is why notify() is not called there.
+  notify(db, {
+    type: "course-rated",
+    actorId: userId,
+    courseId,
+    rating,
+    firstRating: true,
+  });
+
+  return inserted;
 }
 
 const ratingSchema = z.object({
