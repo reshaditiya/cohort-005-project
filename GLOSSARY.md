@@ -92,3 +92,13 @@ A Refund where the money couldn't be sent. The Refund Request stays approved, be
 **Watch Limit**:
 The amount of Watched time on a course past which a Student can no longer get a Refund, because they've had the course.
 _Avoid_: Watch cap, Viewing threshold
+
+### Notifications
+
+**Notification**:
+A record that one catalog event happened, addressed to one recipient. Each recipient gets their own Notification; one user reading theirs never affects another's.
+_Avoid_: alert, message, ping (for the record itself)
+
+**Inbox**:
+A user's own collection of Notifications.
+_Avoid_: feed, notification center
