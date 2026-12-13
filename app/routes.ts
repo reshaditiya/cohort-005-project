@@ -46,6 +46,8 @@ export default [
     route("admin/refunds", "routes/admin.refunds.tsx"),
     route("settings", "routes/settings.tsx"),
     route("team", "routes/team.tsx"),
+    // No sidebar nav item (spec §9) — the bell/dropdown is the entry.
+    route("notifications", "routes/notifications.tsx"),
     route("redeem/:code", "routes/redeem.$code.tsx"),
   ]),
   route("signup", "routes/signup.tsx"),
