@@ -14,10 +14,25 @@ import { parseJsonBody } from "~/lib/validation";
  * call it via `useFetcher`; revalidation does the rest.
  */
 
-const readIntentSchema = z.object({
-  intent: z.enum(["mark-read", "mark-unread", "mark-all-read"]),
-  notificationId: z.number().int().optional(),
-});
+/**
+ * One intent decides the body shape: the single-row intents carry their id,
+ * mark-all-read doesn't. A missing id there is an invalid body (400), not a
+ * lookup miss — 404 stays reserved for nonexistent/other-user ids (spec §7).
+ */
+const readIntentSchema = z.discriminatedUnion("intent", [
+  z.object({
+    intent: z.literal("mark-read"),
+    notificationId: z.number().int(),
+  }),
+  z.object({
+    intent: z.literal("mark-unread"),
+    notificationId: z.number().int(),
+  }),
+  z.object({
+    intent: z.literal("mark-all-read"),
+    notificationId: z.number().int().optional(),
+  }),
+]);
 
 export async function action({ request }: Route.ActionArgs) {
   const userId = await getCurrentUserId(request);
@@ -44,12 +59,8 @@ export async function action({ request }: Route.ActionArgs) {
     return { success: true };
   }
 
-  // mark-read / mark-unread target a single row. A missing id is 404 exactly
-  // like a non-owned one (also narrows notificationId for the writes).
-  if (notificationId === undefined) {
-    throw data("Not found", { status: 404 });
-  }
-
+  // mark-read / mark-unread target a single row; the schema guarantees the id
+  // is present (also narrows notificationId for the writes).
   // Ownership check — another user's row answers 404 just like a nonexistent
   // one, so the API never leaks which notifications exist.
   const owned = db
