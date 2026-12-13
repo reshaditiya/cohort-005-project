@@ -6,20 +6,7 @@ import {
   useFetcher,
   useSearchParams,
 } from "react-router";
-import {
-  AlertTriangle,
-  Bell,
-  BookOpen,
-  GraduationCap,
-  Inbox,
-  MessageSquare,
-  Receipt,
-  Shield,
-  Star,
-  Users,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, Inbox } from "lucide-react";
 import type { Route } from "./+types/notifications";
 import { db } from "~/db";
 import { getCurrentUserId } from "~/lib/session";
@@ -27,7 +14,6 @@ import { getAllNotifications } from "~/lib/notifications.server";
 import {
   getDecisionNote,
   renderNotification,
-  type NotificationIconKey,
   type NotificationRow,
 } from "~/lib/notifications";
 import {
@@ -37,6 +23,7 @@ import {
 } from "~/lib/notifications-page";
 import { cn, formatRelativeTime } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { AllCaughtUp, NotificationIcon } from "~/components/notification-icon";
 
 /**
  * /notifications — the two-pane mail-client page (spec §9, prototype variant
@@ -47,19 +34,6 @@ import { Button } from "~/components/ui/button";
  * the detail toggle reverses it. No toasts, no optimistic UI: every mutation
  * rides `useFetcher` and revalidation is the only data path.
  */
-
-// Same iconKey → component mapping the bell uses (spec §9's table); kept local
-// so this page stays self-contained until the surfaces agree on one home.
-const ICONS: Record<NotificationIconKey, LucideIcon> = {
-  "graduation-cap": GraduationCap,
-  users: Users,
-  "message-square": MessageSquare,
-  receipt: Receipt,
-  shield: Shield,
-  star: Star,
-  "book-open": BookOpen,
-  "users-round": UsersRound,
-};
 
 export function meta() {
   return [
@@ -139,22 +113,11 @@ export default function NotificationsPage({
               Mark all read
             </button>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {unread} unread · {notifications.length} total
-          </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {status === "no-notifications" ? (
-            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-              <div className="flex size-11 items-center justify-center rounded-full border bg-muted/40">
-                <Bell className="size-4 text-muted-foreground" />
-              </div>
-              <p className="mt-3 text-sm font-medium">You&apos;re all caught up</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                New notifications will appear here.
-              </p>
-            </div>
+            <AllCaughtUp className="py-16" />
           ) : (
             notifications.map((row) => (
               <ListRow
@@ -197,7 +160,6 @@ function ListRow({
   onSelect: () => void;
 }) {
   const rendered = renderNotification(row);
-  const Icon = ICONS[rendered.iconKey];
   const isUnread = row.readAt === null;
 
   return (
@@ -211,7 +173,8 @@ function ListRow({
       )}
     >
       <span className="mt-0.5">
-        <Icon
+        <NotificationIcon
+          iconKey={rendered.iconKey}
           className={cn(
             "size-4 shrink-0",
             isUnread ? "text-primary" : "text-muted-foreground"
