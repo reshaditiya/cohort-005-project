@@ -36,6 +36,7 @@ import { UserAvatar } from "~/components/user-avatar";
 import { data } from "react-router";
 import { formatDuration, formatPrice } from "~/lib/utils";
 import { resolveCountry } from "~/lib/country.server";
+import { notify } from "~/lib/notifications.server";
 import { calculatePppPrice, getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { parseFormData, parseParams } from "~/lib/validation";
 
@@ -369,6 +370,12 @@ export async function action({ params, request }: Route.ActionArgs) {
     }
     createPurchase(currentUserId, course.id, pppPrice, country);
     enrollUser(currentUserId, course.id, false, false);
+    // Spec §6: S1 (buyer) + I3 (owning Instructor); every rule lives in notify().
+    notify(db, {
+      type: "individual-purchase-confirmed",
+      actorId: currentUserId,
+      courseId: course.id,
+    });
     throw redirect(`/courses/${slug}/welcome`);
   }
 
