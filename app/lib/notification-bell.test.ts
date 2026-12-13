@@ -85,15 +85,17 @@ describe("mapBellRows", () => {
     expect(row?.snippet).toBe("Happy to refund this one.");
   });
 
-  it("keeps the loader order and caps the dropdown at 10 rows", () => {
+  it("keeps the loader order for every row handed over (the query caps at 10)", () => {
     const rows = Array.from({ length: 11 }, (_, i) =>
       rowFor("S6", { role: UserRole.Student }, { id: 11 - i })
     );
 
     const mapped = mapBellRows(rows);
 
-    expect(mapped).toHaveLength(10);
-    expect(mapped.map((r) => r.id)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    expect(mapped).toHaveLength(11);
+    expect(mapped.map((r) => r.id)).toEqual([
+      11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+    ]);
   });
 
   it("maps an empty loader slice to an empty list", () => {

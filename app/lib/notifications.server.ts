@@ -78,6 +78,7 @@ export type NotificationEvent =
       actorId: number;
       courseId: number;
       rating: number;
+      /** Rule 7 (spec §4): the update path never calls notify, so this flag from the insert-path call site is how re-rates stay silent without a DB re-read; notify re-checks it as defense-in-depth. */
       firstRating: boolean;
     }
   /**
@@ -340,6 +341,9 @@ export function notify(db: Queryable, event: NotificationEvent): void {
       if (!refund || !purchase || !course) return;
       const payload = {
         courseTitle: course.title,
+        // declineRefundRequest() rejects a blank note upstream (400 before any
+        // write), so a declined refund's note is always set — this coercion
+        // only satisfies S5/T3's `decisionNote: string`; it must never fire.
         decisionNote: refund.decisionNote ?? "",
       };
       if (isTeamLicence(db, purchase.id)) {
@@ -421,18 +425,17 @@ export function getUnreadCount(db: Queryable, userId: number): number {
   return row?.count ?? 0;
 }
 
-/** The inbox dropdown slice: newest first (`order by id desc`). No pagination. */
+/** The inbox dropdown slice (spec §7 + §9): the 10 newest, id desc. No pagination. */
 export function getLatestNotifications(
   db: Queryable,
-  userId: number,
-  limit = 10
+  userId: number
 ): NotificationRow[] {
   return db
     .select()
     .from(notifications)
     .where(eq(notifications.userId, userId))
     .orderBy(desc(notifications.id))
-    .limit(limit)
+    .limit(10)
     .all();
 }
 

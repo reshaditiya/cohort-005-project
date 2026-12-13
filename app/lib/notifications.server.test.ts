@@ -778,9 +778,6 @@ describe("read queries", () => {
     const ids = latest.map((r) => r.id);
     expect(ids).toEqual([...ids].sort((a, b) => b - a));
     expect(ids[0]).toBe(12);
-
-    const firstThree = getLatestNotifications(db, base.user.id, 3).map((r) => r.id);
-    expect(firstThree).toEqual([12, 11, 10]);
   });
 
   it("getAllNotifications returns the full inbox, newest first, no limit", () => {

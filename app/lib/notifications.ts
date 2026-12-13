@@ -326,16 +326,25 @@ function fill(template: string, vars: Record<string, string>): string {
   );
 }
 
+/**
+ * The payload's decision note (spec §5: S4/T2 optional, S5/T3 mandatory),
+ * normalized to `string | null`. The single extraction shared by
+ * `renderNotification`'s snippet and the detail pane — no call site does its
+ * own `"decisionNote" in payload` branching.
+ */
+export function getDecisionNote(row: NotificationRow): string | null {
+  const { payload } = row;
+  return "decisionNote" in payload && payload.decisionNote
+    ? payload.decisionNote
+    : null;
+}
+
 export function renderNotification(
   row: NotificationRow
 ): RenderedNotification {
   const entry = catalog[row.eventType] as CatalogEntry<NotificationEventType>;
-  const { payload } = row;
-  const vars = entry.vars(payload);
-  const decisionNote =
-    "decisionNote" in payload && payload.decisionNote
-      ? payload.decisionNote
-      : null;
+  const vars = entry.vars(row.payload);
+  const decisionNote = getDecisionNote(row);
 
   return {
     title: fill(entry.template, vars),

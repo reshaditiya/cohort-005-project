@@ -27,12 +27,12 @@ export interface BellRow {
 }
 
 /**
- * The dropdown slice (spec §9): the loader already hands over the latest 10
- * newest-first, so this only caps defensively, preserves that order, and
- * renders each row through the shared `renderNotification`.
+ * The dropdown slice (spec §9): the loader hands over the latest 10 rows
+ * newest-first (`getLatestNotifications` owns that cap), so this is one
+ * order-preserving pass rendering each row through `renderNotification`.
  */
 export function mapBellRows(rows: NotificationRow[]): BellRow[] {
-  return rows.slice(0, 10).map((row) => {
+  return rows.map((row) => {
     const { title, snippet, iconKey } = renderNotification(row);
     return {
       id: row.id,

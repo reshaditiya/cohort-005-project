@@ -135,10 +135,14 @@ describe("POST /api/notifications/read", () => {
   });
 
   it("rejects an invalid body with 400", async () => {
-    // Unknown intent, missing intent, and wrong field type are all invalid.
+    // Unknown intent, missing intent, wrong field type, and a missing id on a
+    // single-row intent are all invalid bodies (spec §7: 404 is reserved for
+    // ids that don't exist or aren't the user's).
     for (const body of [
       { intent: "self-destruct" },
       { notificationId: 1 },
+      { intent: "mark-read" },
+      { intent: "mark-unread" },
       { intent: "mark-read", notificationId: "42" },
       { intent: "mark-read", notificationId: 1.5 },
     ]) {
@@ -149,15 +153,11 @@ describe("POST /api/notifications/read", () => {
     }
   });
 
-  it("answers 404 when notificationId is missing or does not exist", async () => {
-    insertNotification(base.user.id); // authenticated user, but no id given
+  it("answers 404 when the notificationId does not exist", async () => {
+    insertNotification(base.user.id); // authenticated user, unrelated id
 
-    await expect(runAction({ intent: "mark-read" })).rejects.toMatchObject({
-      data: "Not found",
-      init: { status: 404 },
-    });
     await expect(
-      runAction({ intent: "mark-unread", notificationId: 999_999 })
+      runAction({ intent: "mark-read", notificationId: 999_999 })
     ).rejects.toMatchObject({ data: "Not found", init: { status: 404 } });
   });
 

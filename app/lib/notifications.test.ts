@@ -6,7 +6,7 @@ import type {
   NotificationRow,
   NotificationRowFor,
 } from "./notifications";
-import { renderNotification } from "./notifications";
+import { getDecisionNote, renderNotification } from "./notifications";
 
 /** Build a raw row the way a loader would pass it through. */
 function rowFor<T extends NotificationEventType>(
@@ -392,5 +392,54 @@ describe("renderNotification", () => {
       expect(rendered.iconKey).toBe("receipt");
       expect(rendered.snippet).toBe("Seats were already claimed.");
     });
+  });
+});
+
+describe("getDecisionNote (spec §5: the one note-extraction, shared by render + page)", () => {
+  it("returns the note for a declined refund (S5: mandatory string)", () => {
+    const row = rowFor("S5", {
+      courseTitle: "Watercolor Basics",
+      decisionNote: "Past the 14-day window.",
+    });
+
+    expect(getDecisionNote(row)).toBe("Past the 14-day window.");
+  });
+
+  it("returns the note for an approved refund carrying one (T2)", () => {
+    const row = rowFor("T2", {
+      courseTitle: "Watercolor Basics",
+      amountCents: 120000,
+      seatsCancelled: 5,
+      decisionNote: "Full refund issued.",
+    });
+
+    expect(getDecisionNote(row)).toBe("Full refund issued.");
+  });
+
+  it("returns null when the optional note is null (S4) or blank", () => {
+    const nullNote = rowFor("S4", {
+      courseTitle: "Watercolor Basics",
+      amountCents: 4900,
+      decisionNote: null,
+    });
+    const blankNote = rowFor("S5", {
+      courseTitle: "Watercolor Basics",
+      decisionNote: "",
+    });
+
+    expect(getDecisionNote(nullNote)).toBeNull();
+    expect(getDecisionNote(blankNote)).toBeNull();
+  });
+
+  it("returns null for events without the field at all — no payload-key branching at call sites", () => {
+    const row = rowFor("S3", {
+      actorName: "Ada",
+      courseSlug: "watercolor-basics",
+      lessonId: 3,
+      lessonTitle: "Wet-on-wet",
+      commentId: 88,
+    });
+
+    expect(getDecisionNote(row)).toBeNull();
   });
 });
