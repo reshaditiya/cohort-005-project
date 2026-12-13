@@ -16,6 +16,7 @@ import {
   LessonProgressStatus,
   RefundStatus,
 } from "~/db/schema";
+import { notify } from "~/lib/notifications.server";
 import { formatPrice } from "~/lib/utils";
 import {
   REFUND_COMPLETION_LIMIT,
@@ -387,6 +388,12 @@ export function raiseRefundRequest(
     .returning()
     .get();
 
+  notify(db, {
+    type: "refund-request-raised",
+    actorId: buyerId,
+    purchaseId: purchase.id,
+  });
+
   return {
     ok: true,
     refundRequestId: refundRequest.id,
@@ -677,6 +684,17 @@ export function approveRefundRequest(
       .where(eq(refunds.id, refundRequestId))
       .run();
 
+    // Inside the transaction, after the row updates: notify() re-reads
+    // amountRefunded/decisionNote from the refunded row.
+    notify(tx, {
+      type: "refund-approved",
+      actorId: platformAdminId,
+      refundRequestId,
+      // Unclaimed Seats this approval stamped refundedAt (individual purchases
+      // have none, so the filter is 0 there).
+      seatsCancelled: seats.filter((seat) => seat.redeemedAt === null).length,
+    });
+
     return {
       ok: true,
       email: buildDecisionEmail(tx, purchase, RefundStatus.Approved, note),
@@ -719,6 +737,12 @@ export function declineRefundRequest(
       })
       .where(eq(refunds.id, refundRequestId))
       .run();
+
+    notify(tx, {
+      type: "refund-declined",
+      actorId: platformAdminId,
+      refundRequestId,
+    });
 
     return {
       ok: true,

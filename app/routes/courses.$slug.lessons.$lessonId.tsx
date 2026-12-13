@@ -10,6 +10,7 @@ import {
   type RenderedComment,
 } from "~/components/comment-thread";
 import { MIN_COMMENT_LENGTH, MAX_COMMENT_LENGTH } from "~/lib/comments";
+import { notify } from "~/lib/notifications.server";
 import { db } from "~/db";
 import {
   categories,
@@ -427,11 +428,21 @@ function createComment(
     }
   }
 
-  return db
+  const comment = db
     .insert(comments)
     .values({ userId, lessonId, parentId, body: trimmed })
     .returning()
     .get();
+
+  // Spec §6: top-level → I1; reply → S3 or I2 by parent-author role.
+  notify(db, {
+    type: "comment-created",
+    actorId: userId,
+    courseId: course.courseId,
+    commentId: comment.id,
+  });
+
+  return comment;
 }
 
 function updateComment(commentId: number, userId: number, body: string) {

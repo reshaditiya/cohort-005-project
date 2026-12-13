@@ -502,3 +502,140 @@ describe("listing Refund Requests", () => {
     ]);
   });
 });
+
+describe("notifying on refund triggers (spec §6)", () => {
+  function inboxFor(userId: number) {
+    return db
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.userId, userId))
+      .all();
+  }
+
+  it("raising a Refund Request notifies the Instructor (I6) and every Platform Admin but the requester (A1)", () => {
+    const purchase = buyForSelf(base.user.id);
+
+    raise(purchase.id, base.user.id);
+
+    expect(inboxFor(base.instructor.id)).toMatchObject([
+      {
+        eventType: "I6",
+        payload: {
+          eventType: "I6",
+          actorName: "Test User",
+          courseTitle: "Test Course",
+          courseId: base.course.id,
+        },
+      },
+    ]);
+    expect(inboxFor(platformAdmin.id)).toMatchObject([
+      {
+        eventType: "A1",
+        payload: {
+          eventType: "A1",
+          actorName: "Test User",
+          courseTitle: "Test Course",
+          amountCents: 7900,
+        },
+      },
+    ]);
+    // Rule 6: the buyer is deliberately not pinged on opening.
+    expect(inboxFor(base.user.id)).toEqual([]);
+  });
+
+  it("approving an Individual Purchase notifies the buyer with the decided amount and note (S4)", () => {
+    const purchase = buyForSelf(base.user.id);
+    const id = raise(purchase.id, base.user.id);
+
+    approveRefundRequest(db, id, platformAdmin.id, "Money back to you.", NOW);
+
+    expect(inboxFor(base.user.id)).toMatchObject([
+      {
+        eventType: "S4",
+        payload: {
+          eventType: "S4",
+          courseTitle: "Test Course",
+          amountCents: 7900,
+          decisionNote: "Money back to you.",
+        },
+      },
+    ]);
+  });
+
+  it("approving a fully-unclaimed Team Licence notifies the buyer once with Team wording and the cancelled seat count (T2)", () => {
+    const priya = addLearner("Priya");
+    const { purchase } = buySeats(priya.id, 2);
+    const id = raise(purchase.id, priya.id);
+
+    approveRefundRequest(db, id, platformAdmin.id, null, NOW);
+
+    expect(inboxFor(priya.id)).toMatchObject([
+      {
+        eventType: "T2",
+        payload: {
+          eventType: "T2",
+          courseTitle: "Test Course",
+          amountCents: 15800,
+          seatsCancelled: 2,
+          decisionNote: null,
+        },
+      },
+    ]);
+  });
+
+  it("declining an Individual Purchase notifies the buyer with the note (S5)", () => {
+    const purchase = buyForSelf(base.user.id);
+    const id = raise(purchase.id, base.user.id);
+
+    declineRefundRequest(
+      db,
+      id,
+      platformAdmin.id,
+      "You finished the course.",
+      NOW
+    );
+
+    expect(inboxFor(base.user.id)).toMatchObject([
+      {
+        eventType: "S5",
+        payload: {
+          eventType: "S5",
+          courseTitle: "Test Course",
+          decisionNote: "You finished the course.",
+        },
+      },
+    ]);
+  });
+
+  it("declining a Team Licence notifies the buyer with Team wording (T3)", () => {
+    const priya = addLearner("Priya");
+    const { purchase } = buySeats(priya.id, 2);
+    const id = raise(purchase.id, priya.id);
+
+    declineRefundRequest(db, id, platformAdmin.id, "Seats are in use.", NOW);
+
+    expect(inboxFor(priya.id)).toMatchObject([
+      {
+        eventType: "T3",
+        payload: {
+          eventType: "T3",
+          courseTitle: "Test Course",
+          decisionNote: "Seats are in use.",
+        },
+      },
+    ]);
+  });
+
+  it("a Team Licence approval refused for a claimed Seat notifies nobody new", () => {
+    const priya = addLearner("Priya");
+    const { purchase, seats } = buySeats(priya.id, 2);
+    const id = raise(purchase.id, priya.id);
+    claimSeat(seats[0].id, addLearner("Ben").id);
+    const before = db.select().from(schema.notifications).all();
+
+    const result = approveRefundRequest(db, id, platformAdmin.id, null, NOW);
+
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(db.select().from(schema.notifications).all()).toEqual(before);
+  });
+});

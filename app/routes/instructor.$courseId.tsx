@@ -25,6 +25,7 @@ import {
 } from "~/db/schema";
 import { eq, and, or, sql, desc, gt, gte } from "drizzle-orm";
 import { formatDuration, formatPrice } from "~/lib/utils";
+import { notify } from "~/lib/notifications.server";
 import { MonacoMarkdownEditor } from "~/components/monaco-markdown-editor";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
@@ -693,7 +694,19 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   if (intent === "update-status") {
-    updateCourseStatus(courseId, parsed.data.status);
+    const updated = updateCourseStatus(courseId, parsed.data.status);
+    if (updated) {
+      // Spec §6: same course-status-changed event as admin.courses.tsx — when
+      // the actor is the owning Instructor (the usual case on this route)
+      // rule 11 suppresses it inside notify(). Admins editing someone else's
+      // course through this editor do notify the owner.
+      notify(db, {
+        type: "course-status-changed",
+        actorId: currentUserId,
+        courseId,
+        status: parsed.data.status,
+      });
+    }
     return { success: true, field: "status" };
   }
 
